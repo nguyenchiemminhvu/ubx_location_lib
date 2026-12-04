@@ -1,0 +1,265 @@
+menu "Location Service (u-blox GNSS)"
+
+config LOCATION_SERVICE
+	bool "Enable Castle u-blox location_service configuration"
+	default y
+	imply UART_ASYNC_API if GNSS_TRANSPORT_MODE_UART
+	imply UART_INTERRUPT_DRIVEN if GNSS_TRANSPORT_MODE_UART
+	imply UART_USE_RUNTIME_CONFIGURE if GNSS_TRANSPORT_MODE_UART
+	imply DMA if GNSS_TRANSPORT_MODE_UART
+	imply INIT_STACKS
+	imply THREAD_STACK_INFO
+	imply SYS_HEAP_RUNTIME_STATS
+if LOCATION_SERVICE
+
+config GNSS_ENABLE_UART1
+	bool "Enable receiver UART1 (host port 0, control port)"
+	default y
+
+config GNSS_ENABLE_UART2
+	bool "Enable receiver UART2 (host port 1)"
+	default y
+
+config GNSS_ENABLE_CHIP_CONTROL
+	bool "Enable commands to the receiver (config sync, CFG-RST, ESF-MEAS, RESET_N recovery)"
+	default y
+
+config GNSS_ENABLE_RECORD
+	bool "Enable raw UART stream recording"
+	default y
+
+config GNSS_ENABLE_REPLAY
+	bool "Enable raw .rec stream replay"
+	default y
+
+config GNSS_ENABLE_DIAGNOSTIC
+	bool "Enable health monitoring and recovery escalation"
+	default y
+
+config GNSS_ENABLE_WAYPOINT_LIST
+	bool "Enable waypoint list recording"
+	default y
+
+config GNSS_ENABLE_STATISTIC
+	bool "Enable runtime CPU, memory, jitter and top-k statistics"
+	default y
+
+config GNSS_ENABLE_LOCATION_LOGGER
+	bool "Enable asynchronous data-store field logger"
+	default y
+
+choice GNSS_TRANSPORT_MODE
+	prompt "GNSS serial transport strategy"
+	default GNSS_TRANSPORT_MODE_UART
+	help
+	  Selects the compile-time serial transport backend used by hal::gnss_transport:
+	  - GNSS_TRANSPORT_MODE_UART: Native hardware UART (Zephyr devicetree UART or Linux termios tty).
+	  - GNSS_TRANSPORT_MODE_PTY_SLAVE: POSIX PTY slave consumer reusing castle::io::uart::linux_uart.
+	  - GNSS_TRANSPORT_MODE_PTY_MASTER: POSIX PTY master allocator using castle::io::pty::pty.
+
+config GNSS_TRANSPORT_MODE_UART
+	bool "Hardware / native UART driver"
+
+config GNSS_TRANSPORT_MODE_PTY_SLAVE
+	bool "Simulation PTY slave consumer (castle::io::uart)"
+	depends on ARCH_POSIX && EXTERNAL_LIBC
+
+config GNSS_TRANSPORT_MODE_PTY_MASTER
+	bool "Simulation PTY master allocator (castle::io::pty)"
+	depends on ARCH_POSIX && EXTERNAL_LIBC
+
+endchoice
+
+config GNSS_UART0_DEVICE
+	string "Control UART device, PTY path/symlink, or devicetree chosen alias"
+	default "/tmp/gnss0" if GNSS_TRANSPORT_MODE_PTY_SLAVE || GNSS_TRANSPORT_MODE_PTY_MASTER
+	default "zephyr,gnss-uart"
+
+config GNSS_UART0_BAUD
+	int "Control UART baud rate"
+	default 9600
+
+config GNSS_UART1_DEVICE
+	string "Auxiliary data UART device (empty disables)"
+	default ""
+
+config GNSS_UART1_BAUD
+	int "Auxiliary UART baud rate"
+	default 115200
+
+config GNSS_AUTO_BAUD
+	bool "Enable automatic UART baud detection"
+	default y
+
+config GNSS_UBX_CONFIG_FILE
+	string "Desired u-blox configuration file path (empty disables)"
+	default ""
+
+config GNSS_VALSET_LAYERS
+	int "CFG-VALSET layer mask (1 RAM, 2 BBR, 4 Flash)"
+	range 1 7
+	default 1
+
+config GNSS_SYNC_ENABLED
+	bool "Synchronize receiver configuration at boot and resume"
+	default n
+
+config GNSS_FORCE_WRITE
+	bool "Write all keys with CFG-VALSET without CFG-VALGET diff"
+	default n
+
+config GNSS_RESET_GPIO
+	string "RESET_N GPIO chosen alias (empty disables L3 hardware reset)"
+	default ""
+
+config GNSS_RESET_ASSERT_HIGH
+	bool "Assert RESET_N high instead of active-low"
+	default n
+
+config GNSS_RECORD_PREFIX
+	string "Default raw recording prefix (<prefix>.port<N>.rec)"
+	default ""
+
+config GNSS_RECORD_ON_BOOT
+	bool "Start raw recording automatically at boot"
+	default n
+
+config GNSS_REPLAY_PREFIX
+	string "Default raw replay prefix (<prefix>.port<N>.rec)"
+	default ""
+
+config GNSS_REPLAY_ON_BOOT
+	bool "Start HAL in replay mode automatically at boot"
+	default n
+
+config GNSS_REPLAY_BPS
+	int "Replay rate in bytes/s (0 = max_bandwidth)"
+	default 0
+
+config GNSS_REPLAY_LOOP
+	bool "Loop replay at end of file"
+	default n
+
+config GNSS_DIAG_L1_SEC
+	int "Seconds without bytes/PVT before L1 reopen"
+	default 5
+
+config GNSS_DIAG_L2_SEC
+	int "Seconds without bytes/PVT before L2 cold start"
+	default 10
+
+config GNSS_DIAG_L3_SEC
+	int "Seconds without bytes/PVT before L3 hardware reset"
+	default 20
+
+config GNSS_WAYPOINT_FILE
+	string "Waypoint CSV persistence path (empty disables)"
+	default ""
+
+config GNSS_WAYPOINT_DISTANCE_M
+	int "Minimum distance in meters between waypoints"
+	default 50
+
+config GNSS_WAYPOINT_PORT
+	int "UART port index providing fixes to waypoint_list"
+	range 0 1
+	default 0
+
+
+config GNSS_STATISTIC_ON_BOOT
+	bool "Enable runtime statistic telemetry automatically at boot"
+	default n
+
+config GNSS_STATISTIC_REPORT_MS
+	int "Statistic periodic report interval (ms)"
+	default 5000
+
+config GNSS_STATISTIC_CPU_PERIOD_MS
+	int "CPU usage sampling interval (ms)"
+	default 1000
+
+config GNSS_STATISTIC_PVT_PERIOD_MS
+	int "Nominal PVT arrival period in ms (0 = auto-detect)"
+	default 100
+config GNSS_CHINA_SHIFT
+	bool "Enable WGS-84 to GCJ-02 shift inside mainland China"
+	default y
+
+config GNSS_LOG_LEVEL
+	int "Minimum log level (0=debug, 1=info, 2=warning, 3=error)"
+	range 0 3
+	default 1
+
+config GNSS_UART_RING_SIZE
+	int "Per-port Zephyr UART RX ring buffer size (bytes)"
+	default 2048
+
+config GNSS_UART_DMA_BUF_SIZE
+	int "Per-port Zephyr UART DMA ping-pong buffer size (bytes)"
+	default 256
+
+config GNSS_READ_CHUNK
+	int "Per-port receiver read buffer size (bytes)"
+	default 512
+
+config GNSS_RECORDER_SLOTS
+	int "Per-port SPSC 1 KiB capture slots"
+	default 4
+
+config GNSS_UBX_MAX_PAYLOAD
+	int "Maximum UBX frame payload size (bytes)"
+	default 2048
+
+config GNSS_WAYPOINT_CAPACITY
+	int "In-memory waypoint ring capacity"
+	default 32
+
+
+config GNSS_DEFAULT_STACK_SIZE
+	int "Default worker thread stack size (bytes)"
+	default 4096
+
+config GNSS_WORKER_POOL_STACK_SIZE
+	int "worker_pool thread stack size (bytes)"
+	default GNSS_DEFAULT_STACK_SIZE
+
+config GNSS_PORT_RECEIVER_STACK_SIZE
+	int "port_receiver thread stack size (bytes)"
+	default GNSS_DEFAULT_STACK_SIZE
+
+config GNSS_RECORDER_STACK_SIZE
+	int "recorder thread stack size (bytes)"
+	default GNSS_DEFAULT_STACK_SIZE
+
+config GNSS_CONTROLLER_STACK_SIZE
+	int "ubx_controller thread stack size (bytes)"
+	default 8192
+
+config GNSS_LOCATION_LOGGER_STACK_SIZE
+	int "location_logger feature thread stack size (bytes)"
+	default GNSS_DEFAULT_STACK_SIZE
+
+config GNSS_DIAGNOSTIC_STACK_SIZE
+	int "diagnostic feature thread stack size (bytes)"
+	default GNSS_DEFAULT_STACK_SIZE
+
+config GNSS_WAYPOINT_LIST_STACK_SIZE
+	int "waypoint_list feature thread stack size (bytes)"
+	default GNSS_DEFAULT_STACK_SIZE
+
+config GNSS_STATISTIC_STACK_SIZE
+	int "statistic feature thread stack size (bytes)"
+	default GNSS_DEFAULT_STACK_SIZE
+
+config GNSS_PERF_MONITOR_STACK_SIZE
+	int "statistic perf_monitor thread stack size (bytes)"
+	default GNSS_DEFAULT_STACK_SIZE
+
+config GNSS_TICK_STACK_SIZE
+	int "tick_source thread stack size (bytes)"
+	default GNSS_DEFAULT_STACK_SIZE
+endif # LOCATION_SERVICE
+
+endmenu
+
+source "Kconfig.zephyr"
